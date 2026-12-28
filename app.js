@@ -96,6 +96,7 @@ const byName = (a, b) => (a.name || '').localeCompare(b.name || '', 'uk');
 
 function render() {
   if (map) { map.remove(); map = null; }
+  searchMarker = null; mapSearchResults = [];
   urls.forEach(URL.revokeObjectURL); urls = [];
   const trip = tripId && Store.get(tripId);
   if (!trip || trip.deleted) tripId = null;
