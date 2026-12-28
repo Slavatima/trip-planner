@@ -1,4 +1,4 @@
-const APP = 'app-v6', TILES = 'tiles-v1';
+const APP = 'app-v7', TILES = 'tiles-v1';
 const SHELL = ['./', 'index.html', 'style.css', 'store.js', 'sync.js', 'app.js', 'manifest.webmanifest',
   'vendor/leaflet.js', 'vendor/leaflet.css', 'vendor/images/marker-icon.png', 'vendor/images/marker-icon-2x.png',
   'vendor/images/marker-shadow.png', 'icons/180.png', 'icons/192.png', 'icons/512.png'];
