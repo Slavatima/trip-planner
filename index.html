@@ -17,6 +17,18 @@
 <header>
   <button id="home" title="Усі подорожі">‹</button>
   <h1 id="title">Мої подорожі</h1>
+  <div class="visited-world" aria-label="Карта відвіданих країн: Україна, Болгарія, Румунія, Туреччина, Єгипет">
+    <div class="visited-world-head"><span>Мої подорожі світом</span><b>5 країн</b></div>
+    <svg class="visited-world-map" viewBox="0 0 360 150" role="img" aria-label="Карта світу з позначками відвіданих країн">
+      <g class="world-land">
+        <path d="M18 34 34 22 57 18 73 25 83 39 75 48 61 51 55 65 42 72 31 62 20 57Z M72 73 88 77 99 93 95 111 86 130 76 118 72 100Z M126 30 143 20 164 22 174 32 168 43 151 45 142 56 128 48Z M160 58 175 63 185 80 180 102 170 123 158 111 153 88Z M186 28 205 17 233 19 249 27 270 25 287 36 315 38 332 53 322 67 300 64 289 78 271 75 261 90 242 84 226 71 207 73 194 60Z M222 86 240 88 252 101 245 119 229 126 216 111Z M290 94 306 91 319 100 313 113 297 111Z"/>
+      </g>
+      <g class="visited-pins">
+        <circle cx="211" cy="39" r="5"/><circle cx="204" cy="47" r="5"/><circle cx="207" cy="43" r="5"/><circle cx="216" cy="51" r="5"/><circle cx="210" cy="64" r="5"/>
+      </g>
+    </svg>
+    <div class="visited-world-legend"><span>● Україна</span><span>● Болгарія</span><span>● Румунія</span><span>● Туреччина</span><span>● Єгипет</span></div>
+  </div>
   <button id="syncBtn" title="Синхронізація та копії">⚙︎</button>
 </header>
 <div id="status" role="status"></div>
