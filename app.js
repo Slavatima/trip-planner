@@ -37,7 +37,7 @@ const PACKING = {
   'Мото': ['Шолом', 'Мотокуртка і штани', 'Рукавиці', 'Мотоботи', 'Набір для ремонту проколів', 'Мастило для ланцюга', 'Набір ключів', 'Беруші'],
 };
 
-let tripId = null, tab = 'day', map = null, urls = [];
+let tripId = null, tab = 'day', map = null, searchMarker = null, mapSearchResults = [], urls = [];
 const save = async rec => { await Store.save(rec); render(); };
 const fmtDate = d => d ? d.split('-').reverse().join('.') : '';
 const safeUrl = u => /^https?:\/\//i.test(u || '') ? u : u ? 'https://' + u : '';
@@ -114,7 +114,7 @@ function render() {
   if (tripId) html += `<div class="bar"><button data-id="${tripId}">✎ Про подорож</button></div>`;
   if (type === 'map') {
     const route = googleRouteUrl(list);
-    html += `<div class="map-tools"><div><b>Карта подорожі</b><div class="meta">${list.length} місць · натисніть на позначку для деталей</div></div><div class="bar"><button data-new="place">+ Додати місце</button>${route ? `<a class="btn primary" href="${route}" target="_blank" rel="noopener">Прокласти в Google Maps ↗</a>` : ''}</div></div><div id="map" class="trip-map"></div>`;
+    html += `<div class="map-tools"><div><b>Карта подорожі</b><div class="meta">${list.length} місць · натисніть на позначку для деталей</div></div><form id="map-search" class="map-search"><input id="map-search-input" type="search" placeholder="Знайти місто, адресу або місце" autocomplete="off" required><button class="primary" type="submit">Знайти</button></form><div class="bar"><button data-new="place">+ Додати місце</button>${route ? `<a class="btn primary" href="${route}" target="_blank" rel="noopener">Прокласти в Google Maps ↗</a>` : ''}</div><div id="map-search-results" class="map-search-results" aria-live="polite"></div></div><div id="map" class="trip-map"></div>`;
     if (!list.some(r => coords(r.coords))) html += `<div class="empty">Додай місця з координатами або посиланнями Google Maps — вони з’являться на карті.</div>`;
   } else {
     if (type === 'place') html += `<div id="map"></div><div class="meta">Натисніть на карту, щоб додати місце.</div>`;
@@ -152,6 +152,32 @@ function googleRouteUrl(list) {
   const first = points[0], last = points[points.length - 1];
   const via = points.slice(1, -1).slice(0, 9).map(loc).join('|');
   return `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(loc(first))}&destination=${encodeURIComponent(loc(last))}${via ? `&waypoints=${encodeURIComponent(via)}` : ''}&travelmode=driving`;
+}
+
+async function searchMapPlace(query) {
+  const box = $('#map-search-results'), button = $('#map-search button[type="submit"]');
+  if (!box || !query.trim()) return;
+  button.disabled = true;
+  box.textContent = 'Шукаю…';
+  try {
+    const params = new URLSearchParams({format:'jsonv2', q:query.trim(), limit:'6', addressdetails:'1'});
+    const response = await fetch('https://nominatim.openstreetmap.org/search?' + params, {
+      headers: {'Accept':'application/json', 'Accept-Language':'uk,en'}
+    });
+    if (!response.ok) throw new Error('Nominatim HTTP ' + response.status);
+    mapSearchResults = await response.json();
+    if (!mapSearchResults.length) {
+      box.textContent = 'Нічого не знайдено. Спробуй уточнити назву або адресу.';
+      return;
+    }
+    box.innerHTML = mapSearchResults.map((p, i) =>
+      `<button type="button" class="map-search-result" data-geocode-index="${i}">${esc(p.display_name)}</button>`).join('');
+  } catch (err) {
+    box.textContent = 'Не вдалося виконати пошук. Перевір інтернет і спробуй ще раз.';
+    console.error('Map search failed:', err);
+  } finally {
+    if (button.isConnected) button.disabled = false;
+  }
 }
 
 function drawMap(list, full = false) {
@@ -318,6 +344,19 @@ document.addEventListener('click', e => {
   if (t.closest('a, input, dialog, #map')) return;
   if (t.closest('#home')) { tripId = null; tab = 'day'; return render(); }
   if (t.closest('#syncBtn')) return settings();
+  const result = t.closest('[data-geocode-index]');
+  if (result) {
+    const p = mapSearchResults[Number(result.dataset.geocodeIndex)];
+    if (p && map) {
+      const at = [+p.lat, +p.lon];
+      if (searchMarker) map.removeLayer(searchMarker);
+      searchMarker = L.circleMarker(at, {radius:9, color:'#fff', weight:3, fillColor:'#e05b43', fillOpacity:1})
+        .addTo(map).bindPopup(esc(p.display_name)).openPopup();
+      map.setView(at, 15);
+      $('#map-search-results')?.replaceChildren();
+    }
+    return;
+  }
   const el = t.closest('[data-tab], [data-new], [data-template], [data-uncheck], [data-id]');
   if (!el) return;
   if (el.dataset.tab) { tab = el.dataset.tab; render(); }
@@ -328,6 +367,11 @@ document.addEventListener('click', e => {
     const r = Store.get(el.dataset.id);
     if (r.type === 'trip' && !tripId) { tripId = r.id; render(); } else edit(r);
   }
+});
+view.addEventListener('submit', e => {
+  if (e.target.id !== 'map-search') return;
+  e.preventDefault();
+  searchMapPlace(e.target.querySelector('input').value);
 });
 view.addEventListener('change', e => {
   const id = e.target.dataset.check;
