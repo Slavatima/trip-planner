@@ -102,7 +102,8 @@ function render() {
   $('#home').hidden = !tripId;
   $('#title').textContent = tripId ? trip.name || 'Без назви' : 'Мої подорожі';
   $('#tabs').innerHTML = tripId ? Object.entries(TYPES).filter(([, t]) => t.tab)
-    .map(([k, t]) => `<button data-tab="${k}" class="${k === tab ? 'on' : ''}">${t.tab}</button>`).join('') : '';
+    .map(([k, t]) => `<button data-tab="${k}" class="${k === tab ? 'on' : ''}">${t.tab}</button>`).join('') +
+    `<button data-tab="map" class="${tab === 'map' ? 'on' : ''}">Карта</button>` : '';
 
   const type = tripId ? tab : 'trip';
   const list = Store.list(type === 'map' ? 'place' : type, tripId);
@@ -155,8 +156,22 @@ function googleRouteUrl(list) {
 
 function drawMap(list, full = false) {
   const el = $('#map'); if (!el) return;
-  map = L.map('map', {scrollWheelZoom: full});
-  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom: 19, attribution: '© OpenStreetMap', crossOrigin: true}).addTo(map);
+  if (!window.L || typeof L.map !== 'function') {
+    el.innerHTML = '<div class="map-error">Не завантажилася бібліотека карти. Перевір інтернет і перезавантаж сторінку.</div>';
+    return;
+  }
+  try {
+    map = L.map(el, {scrollWheelZoom: full});
+    const tiles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom: 19, attribution: '© OpenStreetMap', crossOrigin: true});
+    tiles.on('tileerror', () => {
+      if (!el.querySelector('.map-error')) {
+        const msg = document.createElement('div');
+        msg.className = 'map-error';
+        msg.textContent = 'Не вдалося завантажити фрагменти карти. Перевір інтернет або спробуй оновити сторінку.';
+        el.append(msg);
+      }
+    });
+    tiles.addTo(map);
   const points = [];
   const symbols = {'Житло':'🛏️','Їжа':'🍽️','Заправка':'⛽','Цікаве місце':'📍','Кемпінг':'⛺','Сервіс':'🔧','Інше':'📌'};
   for (const r of list) {
@@ -170,7 +185,11 @@ function drawMap(list, full = false) {
   if (points.length > 1) L.polyline(points, {color:'#167c78', weight:4, opacity:.85, dashArray:'8 7'}).addTo(map);
   points.length ? map.fitBounds(points, {padding:[full ? 42 : 30, full ? 42 : 30], maxZoom: full ? 10 : 12}) : map.setView([49,24],4);
   map.on('click', e => edit({type:'place', trip:tripId, coords:`${e.latlng.lat.toFixed(5)}, ${e.latlng.wrap().lng.toFixed(5)}`}));
-  if (full) setTimeout(() => map && map.invalidateSize(), 100);
+  if (full) setTimeout(() => map && map.invalidateSize(), 150);
+  } catch (err) {
+    console.error('Map initialization failed:', err);
+    el.innerHTML = '<div class="map-error">Не вдалося запустити карту. Онови сторінку; якщо проблема залишиться — повідом мені.</div>';
+  }
 }
 
 // Фото зменшуємо, щоб не забивати памʼять і швидше синхронізувати.
