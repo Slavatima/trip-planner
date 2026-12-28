@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Мої подорожі</title>
+<meta name="theme-color" content="#ffffff">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Подорожі">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/180.png">
+<link rel="icon" href="icons/192.png">
+<link rel="stylesheet" href="vendor/leaflet.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <button id="home" title="Усі подорожі">‹</button>
+  <h1 id="title">Мої подорожі</h1>
+  <button id="syncBtn" title="Синхронізація та копії">⚙︎</button>
+</header>
+<div id="status" role="status"></div>
+<nav id="tabs"></nav>
+<main id="view"></main>
+<dialog id="dlg"></dialog>
+<script src="vendor/leaflet.js"></script>
+<script src="store.js"></script>
+<script src="sync.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
