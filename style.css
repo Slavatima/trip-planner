@@ -97,3 +97,17 @@ textarea{min-height:120px;resize:vertical}
   dialog{padding:18px;border-radius:19px}
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important}}
+
+
+/* Повноекранна карта маршруту */
+.map-tools{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:8px 0 14px;padding:15px 17px;background:#fff;border:1px solid var(--line);border-radius:16px}
+.map-tools .bar{margin:0}
+.map-tools .primary{background:#167c78;color:#fff}
+#map.trip-map{height:calc(100dvh - 245px);min-height:420px;max-height:820px;border-radius:18px}
+.trip-marker{background:transparent;border:0}
+.trip-marker span{display:flex;align-items:center;justify-content:center;width:34px;height:34px;border:2px solid #fff;border-radius:50% 50% 50% 4px;transform:rotate(-45deg);background:#167c78;box-shadow:0 3px 10px #142b3a55;font-size:17px}
+.trip-marker span{line-height:1}
+.trip-marker span::first-letter{transform:rotate(45deg)}
+.leaflet-popup-content{line-height:1.55}
+.leaflet-popup-content a{font-weight:700}
+@media(max-width:600px){#map.trip-map{height:calc(100dvh - 275px);min-height:360px}.map-tools{align-items:flex-start}.map-tools .bar{width:100%}.map-tools .bar>*{flex:1}}
