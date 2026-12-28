@@ -105,13 +105,18 @@ function render() {
     .map(([k, t]) => `<button data-tab="${k}" class="${k === tab ? 'on' : ''}">${t.tab}</button>`).join('') : '';
 
   const type = tripId ? tab : 'trip';
-  const list = Store.list(type, tripId);
-  list.sort(type === 'day' || type === 'trip' || type === 'expense'
+  const list = Store.list(type === 'map' ? 'place' : type, tripId);
+  if (type !== 'map') list.sort(type === 'day' || type === 'trip' || type === 'expense'
     ? (a, b) => (a.date || a.start || '9').localeCompare(b.date || b.start || '9') : byName);
 
   let html = '';
   if (tripId) html += `<div class="bar"><button data-id="${tripId}">✎ Про подорож</button></div>`;
-  if (type === 'place') html += `<div id="map"></div><div class="meta">Натисніть на карту, щоб додати місце.</div>`;
+  if (type === 'map') {
+    const route = googleRouteUrl(list);
+    html += `<div class="map-tools"><div><b>Карта подорожі</b><div class="meta">${list.length} місць · натисніть на позначку для деталей</div></div><div class="bar"><button data-new="place">+ Додати місце</button>${route ? `<a class="btn primary" href="${route}" target="_blank" rel="noopener">Прокласти в Google Maps ↗</a>` : ''}</div></div><div id="map" class="trip-map"></div>`;
+    if (!list.some(r => coords(r.coords))) html += `<div class="empty">Додай місця з координатами або посиланнями Google Maps — вони з’являться на карті.</div>`;
+  } else {
+    if (type === 'place') html += `<div id="map"></div><div class="meta">Натисніть на карту, щоб додати місце.</div>`;
   if (type === 'item') {
     if (list.length) html += `<div class="meta">Зібрано ${list.filter(r => r.done).length} з ${list.length}</div>`;
     html += `<div class="bar"><button data-template>Додати стандартний список</button>${list.some(r => r.done) ? '<button data-uncheck>Зняти всі галочки</button>' : ''}</div>`;
@@ -132,23 +137,40 @@ function render() {
   } else html += list.map(card).join('');
   if (!list.length) html += `<div class="empty">Поки порожньо.</div>`;
   html += `<button class="primary fab" data-new="${type}">+ Додати ${TYPES[type].one}</button>`;
+  }
   view.innerHTML = html;
   showFiles(view);
-  if (type === 'place') drawMap(list);
+  if (type === 'place' || type === 'map') drawMap(list, type === 'map');
 }
 
-function drawMap(list) {
-  map = L.map('map');
+function googleRouteUrl(list) {
+  const points = list.map(r => ({r, at: coords(r.coords)})).filter(x => x.at);
+  if (!points.length) return '';
+  const loc = x => `${x.at[0]},${x.at[1]}`;
+  if (points.length === 1) return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(loc(points[0]))}`;
+  const first = points[0], last = points[points.length - 1];
+  const via = points.slice(1, -1).slice(0, 9).map(loc).join('|');
+  return `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(loc(first))}&destination=${encodeURIComponent(loc(last))}${via ? `&waypoints=${encodeURIComponent(via)}` : ''}&travelmode=driving`;
+}
+
+function drawMap(list, full = false) {
+  const el = $('#map'); if (!el) return;
+  map = L.map('map', {scrollWheelZoom: full});
   L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom: 19, attribution: '© OpenStreetMap', crossOrigin: true}).addTo(map);
   const points = [];
+  const symbols = {'Житло':'🛏️','Їжа':'🍽️','Заправка':'⛽','Цікаве місце':'📍','Кемпінг':'⛺','Сервіс':'🔧','Інше':'📌'};
   for (const r of list) {
-    const at = coords(r.coords);
-    if (!at) continue;
+    const at = coords(r.coords); if (!at) continue;
     points.push(at);
-    L.marker(at).addTo(map).bindPopup(esc(r.name));
+    const symbol = symbols[r.category] || '📍';
+    const icon = L.divIcon({className:'trip-marker', html:`<span>${symbol}</span>`, iconSize:[34,34], iconAnchor:[17,30]});
+    const nav = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(at.join(','))}`;
+    L.marker(at, {icon}).addTo(map).bindPopup(`<b>${esc(r.name || 'Місце')}</b><br><small>${esc(r.category || '')}${r.country ? ' · '+esc(r.country) : ''}</small><br><a href="${nav}" target="_blank" rel="noopener">Відкрити в Google Maps ↗</a>`);
   }
-  points.length ? map.fitBounds(points, {padding: [30, 30], maxZoom: 12}) : map.setView([49, 24], 4);
-  map.on('click', e => edit({type: 'place', trip: tripId, coords: `${e.latlng.lat.toFixed(5)}, ${e.latlng.wrap().lng.toFixed(5)}`}));
+  if (points.length > 1) L.polyline(points, {color:'#167c78', weight:4, opacity:.85, dashArray:'8 7'}).addTo(map);
+  points.length ? map.fitBounds(points, {padding:[full ? 42 : 30, full ? 42 : 30], maxZoom: full ? 10 : 12}) : map.setView([49,24],4);
+  map.on('click', e => edit({type:'place', trip:tripId, coords:`${e.latlng.lat.toFixed(5)}, ${e.latlng.wrap().lng.toFixed(5)}`}));
+  if (full) setTimeout(() => map && map.invalidateSize(), 100);
 }
 
 // Фото зменшуємо, щоб не забивати памʼять і швидше синхронізувати.
