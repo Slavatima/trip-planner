@@ -124,3 +124,15 @@ textarea{min-height:120px;resize:vertical}
 .map-search-result{padding:9px 11px;text-align:left;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--ink);font:inherit;cursor:pointer}
 .map-search-result:hover{background:#edf4f2}
 @media(max-width:600px){.map-search{flex-basis:100%;max-width:none}.map-search-results{max-height:160px}}
+
+
+/* Мінікарта відвіданих країн у правому куті шапки */
+.visited-world{flex:none;width:190px;padding:7px 9px 6px;border:1px solid #dce8e4;border-radius:13px;background:#f8fbfa;box-shadow:0 3px 10px rgba(25,52,62,.06);line-height:1.2}
+.visited-world-head{display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:10px;color:#64777b;font-weight:700;white-space:nowrap}
+.visited-world-head b{color:#167c78;font-size:10px}
+.visited-world-map{display:block;width:100%;height:54px;margin:2px 0 1px}
+.world-land{fill:#dce7e2;stroke:#c5d5ce;stroke-width:1.2;stroke-linejoin:round}
+.visited-pins circle{fill:#e45d43;stroke:#fff;stroke-width:2.2}
+.visited-world-legend{display:flex;flex-wrap:wrap;gap:2px 7px;font-size:8px;color:#52656b;white-space:nowrap}
+.visited-world-legend span::first-letter{color:#e45d43}
+@media(max-width:600px){.visited-world{width:62px;padding:6px;display:flex;align-items:center;justify-content:center}.visited-world-head{display:block;text-align:center}.visited-world-head span{display:none}.visited-world-head b{font-size:10px}.visited-world-map,.visited-world-legend{display:none}header{gap:7px}}
