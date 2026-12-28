@@ -188,7 +188,7 @@ function drawMap(list, full = false) {
     return;
   }
   try {
-    map = L.map(el, {scrollWheelZoom: full});
+    map = L.map(el, {scrollWheelZoom: true});
     const tiles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom: 19, attribution: '© OpenStreetMap', crossOrigin: true});
     tiles.on('tileerror', () => {
       if (!el.querySelector('.map-error')) {
