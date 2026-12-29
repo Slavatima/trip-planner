@@ -37,7 +37,7 @@ const PACKING = {
   'Мото': ['Шолом', 'Мотокуртка і штани', 'Рукавиці', 'Мотоботи', 'Набір для ремонту проколів', 'Мастило для ланцюга', 'Набір ключів', 'Беруші'],
 };
 
-let tripId = null, tab = 'day', map = null, searchMarker = null, mapSearchResults = [], urls = [];
+let tripId = null, home = 'trips', zoom = 'europe', tab = 'day', map = null, searchMarker = null, mapSearchResults = [], urls = [];
 const save = async rec => { await Store.save(rec); render(); };
 const fmtDate = d => d ? d.split('-').reverse().join('.') : '';
 const safeUrl = u => /^https?:\/\//i.test(u || '') ? u : u ? 'https://' + u : '';
@@ -93,6 +93,107 @@ async function showFiles(root) {
 
 const grouped = (list, key) => list.reduce((m, r) => ((m[r[key] || 'Інше'] ||= []).push(r), m), {});
 const byName = (a, b) => (a.name || '').localeCompare(b.name || '', 'uk');
+const byDate = (a, b) => (a.date || a.start || '9').localeCompare(b.date || b.start || '9');
+
+// Малюнок замість обкладинки, поки в подорожі немає фото.
+const PALETTES = [['#1e90e8', '#a9e4ff', '#4a6fa5', '#2f8f6b', '#ffd34d'], ['#ff8a5c', '#ffd9a0', '#8a5a83', '#4d4a78', '#fff1b8'], ['#12b5c9', '#c5f4ec', '#3f7f93', '#1f6f62', '#fff0a0']];
+let artId = 0;
+function art(seed = '') {
+  const [sky1, sky2, m1, m2, sun] = PALETTES[[...seed].reduce((n, c) => n + c.charCodeAt(0), 0) % PALETTES.length], g = 'sky' + artId++;
+  return `<svg class="art" viewBox="0 0 400 240" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs><linearGradient id="${g}" x1="0" y1="0" x2="0" y2="1"><stop stop-color="${sky1}"/><stop offset="1" stop-color="${sky2}"/></linearGradient></defs><rect width="400" height="240" fill="url(#${g})"/><circle cx="305" cy="62" r="26" fill="${sun}"/><path d="M0 170 90 70 140 122 210 48 300 150 345 108 400 165V240H0Z" fill="${m1}"/><path d="M210 48 232 72 216 68 204 80 192 68ZM90 70 108 90 92 86 78 85Z" fill="#fff" opacity=".85"/><path d="M0 190 70 140 160 200 270 150 400 205V240H0Z" fill="${m2}"/><path d="M175 240C200 205 300 212 250 188S215 172 262 164" fill="none" stroke="#3b4652" stroke-width="15" stroke-linecap="round"/><path d="M175 240C200 205 300 212 250 188S215 172 262 164" fill="none" stroke="#ffe08a" stroke-width="2" stroke-dasharray="7 8"/></svg>`;
+}
+const isImage = id => { const m = Store.get(id); return m && !m.deleted && m.mime?.startsWith('image/'); };
+const coverOf = trip => (trip.files || []).find(isImage) || Store.list('file', trip.id).map(r => r.id).find(isImage);
+const cover = (id, seed) => `<div class="cover" ${id ? `data-cover="${id}"` : ''}>${art(seed)}</div>`;
+
+async function showCovers(root) {
+  for (const box of root.querySelectorAll('[data-cover]')) {
+    const blob = await Store.getBlob(box.dataset.cover);
+    if (!blob || !box.isConnected) continue;
+    const img = new Image(); img.alt = ''; img.src = URL.createObjectURL(blob); urls.push(img.src);
+    box.replaceChildren(img);
+  }
+}
+
+function countdown(t) {
+  if (!t.start) return 'Мрія';
+  const today = new Date().toLocaleDateString('sv'), days = Math.round((Date.parse(t.start) - Date.parse(today)) / 864e5);
+  if (days > 0) return `Через ${days} дн.`;
+  return (t.end || t.start) >= today ? 'У дорозі' : 'Була';
+}
+const kmOf = id => Store.list('day', id).reduce((n, d) => n + (+d.km || 0), 0);
+const tripLine = t => [t.start && `${fmtDate(t.start)}${t.end ? ' – ' + fmtDate(t.end) : ''}`, t.transport, kmOf(t.id) && `${kmOf(t.id)} км`].filter(Boolean).map(esc).join(' · ');
+
+const ICONS = {trips: '🏔️', world: '🌍', day: '🗺️', place: '📍', country: '🛂', item: '🎒', expense: '💶', doc: '📄', contact: '📞', note: '📝', map: '🧭'};
+function renderNav() {
+  const item = (attr, icon, label, on, cls = '') => `<button ${attr} class="${on ? 'on ' : ''}${cls}"><i>${ICONS[icon] || icon}</i><span>${label}</span></button>`;
+  const tabs = [...Object.entries(TYPES).filter(([, t]) => t.tab).map(([k, t]) => [k, t.tab]), ['map', 'Карта']];
+  const main = ['day', 'place', 'item', 'expense'];
+  $('#tabs').innerHTML = '<b class="brand">Мої подорожі</b>' + (tripId
+    ? item('data-home="trips"', '‹', 'Подорожі', false, 'back') +
+      tabs.map(([k, label]) => item(`data-tab="${k}"`, k, label, k === tab, main.includes(k) ? '' : 'extra')).join('') +
+      item('data-more', '⋯', 'Ще', !main.includes(tab), 'more') + item('id="syncBtn"', '⚙️', 'Синхронізація', false, 'extra')
+    : item('data-home="trips"', 'trips', 'Подорожі', home === 'trips') + item('data-home="world"', 'world', 'Карта світу', home === 'world') +
+      item('data-new="trip"', '➕', 'Додати', false) + item('id="syncBtn"', '⚙️', 'Синхронізація', false));
+}
+
+function moreMenu() {
+  const tabs = [['country', 'Кордони'], ['doc', 'Документи'], ['contact', 'Контакти'], ['note', 'Нотатки'], ['map', 'Карта']];
+  dlg.innerHTML = `<div class="menu">${tabs.map(([k, label]) => `<button data-go="${k}">${ICONS[k]} ${label}</button>`).join('')}
+    <button data-go="sync">⚙️ Синхронізація та копії</button><button data-go="">Закрити</button></div>`;
+  for (const b of dlg.querySelectorAll('[data-go]')) b.onclick = () => {
+    dlg.close();
+    if (b.dataset.go === 'sync') settings(); else if (b.dataset.go) { tab = b.dataset.go; render(); scrollTo(0, 0); }
+  };
+  dlg.showModal();
+}
+
+// Відвідані країни. Початковий список можна змінити прямо на карті.
+const visitedId = code => 'visited-' + code;
+const isVisited = code => { const r = Store.get(visitedId(code)); return r && !r.deleted; };
+async function toggleCountry(code) {
+  await Store.save({...Store.get(visitedId(code)), id: visitedId(code), type: 'visited', deleted: isVisited(code)});
+  render();
+}
+const COLORS = ['#ffb020', '#2fbf71', '#ff6b6b', '#a66cff', '#ff8f3f', '#14b8c4', '#f25fa6', '#7cc43b'];
+
+function worldSection() {
+  const mine = WORLD.filter(c => isVisited(c[0]));
+  const trips = Store.list('trip');
+  const km = trips.reduce((n, t) => n + kmOf(t.id), 0);
+  const stats = [[mine.length, 'країн'], [Math.round(mine.length / 195 * 100) + '%', 'країн світу'], [trips.length, 'подорожей'], [km, 'км у маршрутах']];
+  const box = zoom === 'europe' ? [455, 215, 200, 220] : [0, 40, 1000, 640];
+  const size = zoom === 'europe' ? 5 : 15;
+  const shapes = WORLD.map(([code, name, d]) => {
+    const i = mine.findIndex(c => c[0] === code);
+    return `<path d="${d}" data-country="${code}" fill="${i < 0 ? '#fdfdf6' : COLORS[i % COLORS.length]}"><title>${esc(name)}</title></path>`;
+  }).join('');
+  const labels = mine.map(([, name, , x, y]) => `<text x="${x}" y="${y}" font-size="${size}">${esc(name)}</text>`).join('');
+  return `<section><h2>Мої країни</h2>
+    <div class="stats">${stats.map(([v, l]) => `<div><b>${v}</b>${l}</div>`).join('')}</div>
+    <div class="bar"><button data-zoom="europe" class="${zoom === 'europe' ? 'primary' : ''}">Європа</button><button data-zoom="world" class="${zoom === 'world' ? 'primary' : ''}">Увесь світ</button>
+      <select id="addCountry" aria-label="Додати країну"><option value="">+ Відмітити країну…</option>${WORLD.filter(c => !isVisited(c[0])).sort((a, b) => a[1].localeCompare(b[1], 'uk')).map(c => `<option value="${c[0]}">${esc(c[1])}</option>`).join('')}</select></div>
+    <div class="world"><svg viewBox="${box.join(' ')}" role="img" aria-label="Карта відвіданих країн">${shapes}${labels}</svg></div>
+    <div class="chips">${mine.map(([code, name], i) => `<button data-country="${code}" title="Прибрати"><em style="background:${COLORS[i % COLORS.length]}"></em>${esc(name)} ✕</button>`).join('')}</div>
+    <div class="meta">Натисніть на країну на карті, щоб відмітити її або прибрати.</div></section>`;
+}
+
+function tripCard(t) {
+  return `<article class="trip" data-id="${t.id}">${cover(coverOf(t), t.id)}<span class="chip">${countdown(t)}</span>
+    <div class="t"><h3>${esc(t.name || 'Без назви')}</h3>${tripLine(t)}</div></article>`;
+}
+
+function dayCard(r, i) {
+  const photo = (r.files || []).find(isImage);
+  return `<div class="day"><div class="num"><span>${i + 1}</span></div><div class="entry" data-id="${r.id}">
+    ${cover(photo, r.id)}<div class="body"><div class="meta">${summary(r)}</div><h3>${esc(r.name || 'День ' + (i + 1))}</h3>
+    ${r.note ? `<p>${esc(r.note)}</p>` : ''}${r.link ? `<p><a href="${esc(safeUrl(r.link))}" target="_blank" rel="noopener">Відкрити посилання</a></p>` : ''}
+    <div class="thumbs" data-files="${(r.files || []).join(',')}"></div></div></div></div>`;
+}
+
+function placeCard(r) {
+  return `<div class="photo-card">${cover((r.files || []).find(isImage), r.id)}${card(r)}</div>`;
+}
 
 function render() {
   if (map) { map.remove(); map = null; }
@@ -100,49 +201,63 @@ function render() {
   urls.forEach(URL.revokeObjectURL); urls = [];
   const trip = tripId && Store.get(tripId);
   if (!trip || trip.deleted) tripId = null;
-  $('#home').hidden = !tripId;
-  $('#title').textContent = tripId ? trip.name || 'Без назви' : 'Мої подорожі';
-  $('#tabs').innerHTML = tripId ? Object.entries(TYPES).filter(([, t]) => t.tab)
-    .map(([k, t]) => `<button data-tab="${k}" class="${k === tab ? 'on' : ''}">${t.tab}</button>`).join('') +
-    `<button data-tab="map" class="${tab === 'map' ? 'on' : ''}">Карта</button>` : '';
+  renderNav();
 
-  const type = tripId ? tab : 'trip';
-  const list = Store.list(type === 'map' ? 'place' : type, tripId);
-  if (type !== 'map') list.sort(type === 'day' || type === 'trip' || type === 'expense'
-    ? (a, b) => (a.date || a.start || '9').localeCompare(b.date || b.start || '9') : byName);
-
-  let html = '';
-  if (tripId) html += `<div class="bar"><button data-id="${tripId}">✎ Про подорож</button></div>`;
-  if (type === 'map') {
-    const route = googleRouteUrl(list);
-    html += `<div class="map-tools"><div><b>Карта подорожі</b><div class="meta">${list.length} місць · натисніть на позначку для деталей</div></div><form id="map-search" class="map-search"><input id="map-search-input" type="search" placeholder="Знайти місто, адресу або місце" autocomplete="off" required><button class="primary" type="submit">Знайти</button></form><div class="bar"><button data-new="place">+ Додати місце</button>${route ? `<a class="btn primary" href="${route}" target="_blank" rel="noopener">Прокласти в Google Maps ↗</a>` : ''}</div><div id="map-search-results" class="map-search-results" aria-live="polite"></div></div><div id="map" class="trip-map"></div>`;
-    if (!list.some(r => coords(r.coords))) html += `<div class="empty">Додай місця з координатами або посиланнями Google Maps — вони з’являться на карті.</div>`;
+  let html = '', type = 'trip', list = [];
+  if (!tripId) {
+    list = Store.list('trip').sort(byDate);
+    if (home === 'trips') html += `<h1>Куди вирушаємо?</h1><div class="trips">${list.map(tripCard).join('')}
+      <button class="trip add" data-new="trip">➕<br>Нова подорож</button></div>`;
+    html += worldSection();
   } else {
-    if (type === 'place') html += `<div id="map"></div><div class="meta">Натисніть на карту, щоб додати місце.</div>`;
-  if (type === 'item') {
-    if (list.length) html += `<div class="meta">Зібрано ${list.filter(r => r.done).length} з ${list.length}</div>`;
-    html += `<div class="bar"><button data-template>Додати стандартний список</button>${list.some(r => r.done) ? '<button data-uncheck>Зняти всі галочки</button>' : ''}</div>`;
-  }
-  if (type === 'expense' && list.length) {
-    const totals = {};
-    for (const r of list) {
-      const t = totals[r.currency] ||= {Заплановано: 0, Оплачено: 0};
-      t[r.status || 'Заплановано'] += +r.amount || 0;
-    }
-    html += Object.entries(totals).map(([c, t]) =>
-      `<div class="card"><h3>${+(t.Заплановано + t.Оплачено).toFixed(2)} ${esc(c)}</h3><div class="meta">оплачено ${+t.Оплачено.toFixed(2)} · ще заплановано ${+t.Заплановано.toFixed(2)}</div></div>`).join('');
-  }
-  if (type === 'contact') html += `<div class="card"><h3>Екстрений виклик у ЄС</h3><p><a href="tel:112">📞 112</a></p></div>`;
+    type = tab;
+    list = Store.list(type === 'map' ? 'place' : type, tripId);
+    if (type !== 'map') list.sort(type === 'day' || type === 'expense' ? byDate : byName);
+    html += `<div class="hero">${cover(coverOf(trip), trip.id)}<span class="chip">${countdown(trip)}</span>
+      <button class="edit" data-id="${tripId}">✎ Змінити</button><div class="t"><h1>${esc(trip.name || 'Без назви')}</h1>${tripLine(trip)}</div></div>`;
+    if (type === 'map') {
+      const route = googleRouteUrl(list);
+      html += `<div class="map-tools"><div><b>Карта подорожі</b><div class="meta">${list.length} місць · натисніть на позначку для деталей</div></div><form id="map-search" class="map-search"><input id="map-search-input" type="search" placeholder="Знайти місто, адресу або місце" autocomplete="off" required><button class="primary" type="submit">Знайти</button></form><div class="bar"><button data-new="place">+ Додати місце</button>${route ? `<a class="btn primary" href="${route}" target="_blank" rel="noopener">Прокласти в Google Maps ↗</a>` : ''}</div><div id="map-search-results" class="map-search-results" aria-live="polite"></div></div><div id="map" class="trip-map"></div>`;
+      if (!list.some(r => coords(r.coords))) html += `<div class="empty">Додай місця з координатами або посиланнями Google Maps — вони з’являться на карті.</div>`;
+    } else {
+      html += `<h2>${type === 'day' ? 'Щоденник дороги' : TYPES[type].tab}</h2>`;
+      if (type === 'place') html += `<div id="map"></div><div class="meta">Натисніть на карту, щоб додати місце.</div>`;
+      if (type === 'item') {
+        if (list.length) {
+          const done = list.filter(r => r.done).length;
+          html += `<div class="meta">Зібрано ${done} з ${list.length}</div><progress value="${done}" max="${list.length}"></progress>`;
+        }
+        html += `<div class="bar"><button data-template>Додати стандартний список</button>${list.some(r => r.done) ? '<button data-uncheck>Зняти всі галочки</button>' : ''}</div>`;
+      }
+      if (type === 'expense' && list.length) {
+        const totals = {};
+        for (const r of list) {
+          const t = totals[r.currency] ||= {Заплановано: 0, Оплачено: 0};
+          t[r.status || 'Заплановано'] += +r.amount || 0;
+        }
+        html += `<div class="stats">${Object.entries(totals).map(([c, t]) =>
+          `<div><b>${+(t.Заплановано + t.Оплачено).toFixed(2)} ${esc(c)}</b>оплачено ${+t.Оплачено.toFixed(2)} · ще ${+t.Заплановано.toFixed(2)}</div>`).join('')}</div>`;
+      }
+      if (type === 'contact') html += `<div class="card"><h3>Екстрений виклик у ЄС</h3><p><a href="tel:112">📞 112</a></p></div>`;
 
-  if (type === 'item') {
-    for (const [g, items] of Object.entries(grouped(list, 'group'))) html += `<h2>${esc(g)}</h2>` + items.map(card).join('');
-  } else html += list.map(card).join('');
-  if (!list.length) html += `<div class="empty">Поки порожньо.</div>`;
-  html += `<button class="primary fab" data-new="${type}">+ Додати ${TYPES[type].one}</button>`;
+      if (type === 'item') {
+        for (const [g, items] of Object.entries(grouped(list, 'group'))) html += `<h2 class="group">${esc(g)}</h2>` + items.map(card).join('');
+      } else if (type === 'day') html += list.map(dayCard).join('');
+      else if (type === 'place') html += `<div class="places">${list.map(placeCard).join('')}</div>`;
+      else html += list.map(card).join('');
+      if (!list.length) html += `<div class="empty">Поки порожньо.</div>`;
+      html += `<button class="primary fab" data-new="${type}">+ Додати ${TYPES[type].one}</button>`;
+    }
   }
   view.innerHTML = html;
   showFiles(view);
-  if (type === 'place' || type === 'map') drawMap(list, type === 'map');
+  showCovers(view);
+  // на вкладці маршруту показуємо карту місць, якщо в них є координати
+  if (type === 'day' && Store.list('place', tripId).some(r => coords(r.coords))) {
+    view.querySelector('h2').insertAdjacentHTML('beforebegin', '<h2>Маршрут</h2><div id="map"></div>');
+    drawMap(Store.list('place', tripId));
+  }
+  if (tripId && (type === 'place' || type === 'map')) drawMap(list, type === 'map');
 }
 
 function googleRouteUrl(list) {
@@ -209,7 +324,7 @@ function drawMap(list, full = false) {
     const nav = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(at.join(','))}`;
     L.marker(at, {icon}).addTo(map).bindPopup(`<b>${esc(r.name || 'Місце')}</b><br><small>${esc(r.category || '')}${r.country ? ' · '+esc(r.country) : ''}</small><br><a href="${nav}" target="_blank" rel="noopener">Відкрити в Google Maps ↗</a>`);
   }
-  if (points.length > 1) L.polyline(points, {color:'#167c78', weight:4, opacity:.85, dashArray:'8 7'}).addTo(map);
+  if (points.length > 1) L.polyline(points, {color:'#0677d9', weight:4, opacity:.85, dashArray:'8 7'}).addTo(map);
   points.length ? map.fitBounds(points, {padding:[full ? 42 : 30, full ? 42 : 30], maxZoom: full ? 10 : 12}) : map.setView([49,24],4);
   map.on('click', e => edit({type:'place', trip:tripId, coords:`${e.latlng.lat.toFixed(5)}, ${e.latlng.wrap().lng.toFixed(5)}`}));
   if (full) setTimeout(() => map && map.invalidateSize(), 150);
@@ -342,9 +457,15 @@ function settings() {
 
 document.addEventListener('click', e => {
   const t = e.target;
-  if (t.closest('a, input, dialog, #map')) return;
-  if (t.closest('#home')) { tripId = null; tab = 'day'; return render(); }
+  if (t.closest('a, input, select, dialog, #map')) return;
   if (t.closest('#syncBtn')) return settings();
+  if (t.closest('[data-more]')) return moreMenu();
+  const nav = t.closest('[data-home]');
+  if (nav) { tripId = null; tab = 'day'; home = nav.dataset.home; render(); return scrollTo(0, 0); }
+  const zoomButton = t.closest('[data-zoom]');
+  if (zoomButton) { zoom = zoomButton.dataset.zoom; return render(); }
+  const country = t.closest('[data-country]');
+  if (country) return toggleCountry(country.dataset.country);
   const result = t.closest('[data-geocode-index]');
   if (result) {
     const p = mapSearchResults[Number(result.dataset.geocodeIndex)];
@@ -366,7 +487,7 @@ document.addEventListener('click', e => {
   else if ('uncheck' in el.dataset) Promise.all(Store.list('item', tripId).filter(r => r.done).map(r => Store.save({...r, done: false}))).then(render);
   else {
     const r = Store.get(el.dataset.id);
-    if (r.type === 'trip' && !tripId) { tripId = r.id; render(); } else edit(r);
+    if (r.type === 'trip' && !tripId) { tripId = r.id; render(); scrollTo(0, 0); } else edit(r);
   }
 });
 view.addEventListener('submit', e => {
@@ -375,6 +496,7 @@ view.addEventListener('submit', e => {
   searchMapPlace(e.target.querySelector('input').value);
 });
 view.addEventListener('change', e => {
+  if (e.target.id === 'addCountry' && e.target.value) return toggleCountry(e.target.value);
   const id = e.target.dataset.check;
   if (id) save({...Store.get(id), done: e.target.checked});
 });
@@ -383,6 +505,8 @@ view.addEventListener('change', e => {
   await Store.open();
   let timer;
   Store.onChange = () => { clearTimeout(timer); timer = setTimeout(sync, 3000); };
+  // updated: 1, щоб будь-яка ваша зміна чи синхронізація мала перевагу
+  await Store.merge(['UA', 'BG', 'RO', 'TR', 'EG'].map(c => ({id: visitedId(c), type: 'visited', updated: 1})));
   render(); sync();
   addEventListener('online', sync);
   document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && sync());

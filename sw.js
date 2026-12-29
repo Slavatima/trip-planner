@@ -1,5 +1,5 @@
-const APP = 'app-v8', TILES = 'tiles-v1';
-const SHELL = ['./', 'index.html', 'style.css', 'store.js', 'sync.js', 'app.js', 'manifest.webmanifest',
+const APP = 'app-v9', TILES = 'tiles-v1';
+const SHELL = ['./', 'index.html', 'style.css', 'store.js', 'sync.js', 'app.js', 'world.js', 'manifest.webmanifest',
   'leaflet.js', 'leaflet.css', 'marker-icon.png', 'marker-icon-2x.png',
   'marker-shadow.png', '180.png', '192.png', '512.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(APP).then(c => c.addAll(SHELL)).then(() => skipWaiting())));
