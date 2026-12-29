@@ -1,7 +1,7 @@
-const APP = 'app-v7', TILES = 'tiles-v1';
+const APP = 'app-v8', TILES = 'tiles-v1';
 const SHELL = ['./', 'index.html', 'style.css', 'store.js', 'sync.js', 'app.js', 'manifest.webmanifest',
-  'vendor/leaflet.js', 'vendor/leaflet.css', 'vendor/images/marker-icon.png', 'vendor/images/marker-icon-2x.png',
-  'vendor/images/marker-shadow.png', 'icons/180.png', 'icons/192.png', 'icons/512.png'];
+  'leaflet.js', 'leaflet.css', 'marker-icon.png', 'marker-icon-2x.png',
+  'marker-shadow.png', '180.png', '192.png', '512.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(APP).then(c => c.addAll(SHELL)).then(() => skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(clients.claim()));
 self.addEventListener('fetch', e => {
